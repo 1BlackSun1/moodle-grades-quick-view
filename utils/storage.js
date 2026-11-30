@@ -1,0 +1,75 @@
+const STORAGE_KEYS = {
+  MOODLE_ORIGIN: 'moodle_origin',
+  GRADES_CACHE: 'grades_cache',
+  SETTINGS: 'settings',
+};
+
+const DEFAULT_SETTINGS = {
+  cacheTtlMinutes: 15,
+};
+
+export async function getMoodleOrigin() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.MOODLE_ORIGIN);
+  return result[STORAGE_KEYS.MOODLE_ORIGIN] || null;
+}
+
+export async function setMoodleOrigin(origin) {
+  const normalized = normalizeOrigin(origin);
+  if (!normalized) return null;
+  await chrome.storage.local.set({ [STORAGE_KEYS.MOODLE_ORIGIN]: normalized });
+  return normalized;
+}
+
+export async function clearMoodleOrigin() {
+  await chrome.storage.local.remove([STORAGE_KEYS.MOODLE_ORIGIN, STORAGE_KEYS.GRADES_CACHE]);
+}
+
+export async function getSettings() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SETTINGS);
+  return { ...DEFAULT_SETTINGS, ...(result[STORAGE_KEYS.SETTINGS] || {}) };
+}
+
+const CACHE_VERSION = 2;
+
+export async function getGradesCache(origin) {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.GRADES_CACHE);
+  const cache = result[STORAGE_KEYS.GRADES_CACHE];
+  if (!cache || cache.origin !== origin || cache.version !== CACHE_VERSION) return null;
+  return cache;
+}
+
+export async function setGradesCache(origin, courses) {
+  const payload = {
+    version: CACHE_VERSION,
+    origin,
+    updatedAt: Date.now(),
+    courses,
+  };
+  await chrome.storage.local.set({ [STORAGE_KEYS.GRADES_CACHE]: payload });
+  return payload;
+}
+
+export async function clearGradesCache() {
+  await chrome.storage.local.remove(STORAGE_KEYS.GRADES_CACHE);
+}
+
+export function isCacheFresh(cache, ttlMinutes = DEFAULT_SETTINGS.cacheTtlMinutes) {
+  if (!cache || !cache.updatedAt) return false;
+  return Date.now() - cache.updatedAt < ttlMinutes * 60 * 1000;
+}
+
+export function normalizeOrigin(input) {
+  if (!input || typeof input !== 'string') return null;
+  let value = input.trim();
+  if (!value) return null;
+  if (!/^https?:\/\//i.test(value)) {
+    value = 'https://' + value;
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}

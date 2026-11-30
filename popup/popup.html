@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Оценки Moodle</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header-left">
+        <div class="logo-badge">M</div>
+        <div class="header-titles">
+          <h1 class="title">Оценки Moodle</h1>
+          <div class="subtitle" id="originLabel">Определение сайта...</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" id="refreshBtn" title="Обновить оценки">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" title="Настройки сайта Moodle">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Выдвижная панель настроек -->
+    <section class="settings-panel hidden" id="settingsPanel">
+      <div class="settings-row">
+        <label class="settings-label" for="originInput">Адрес вашего Moodle:</label>
+        <div class="settings-input-group">
+          <input type="text" id="originInput" class="input" placeholder="https://moodle.university.edu" />
+          <button class="btn btn-primary" id="saveOriginBtn">Сохранить</button>
+        </div>
+      </div>
+      <div class="settings-footer">
+        <span class="muted-text" id="cacheInfoText"></span>
+        <button class="btn btn-ghost" id="clearCacheBtn">Сбросить кэш</button>
+      </div>
+    </section>
+
+    <!-- Панель сводки и фильтров -->
+    <section class="toolbar hidden" id="toolbar">
+      <div class="summary-bar" id="summaryBar"></div>
+      <div class="controls-row">
+        <input type="search" id="searchInput" class="search-input" placeholder="Поиск курса или задания..." />
+        <div class="filter-tabs" id="filterTabs">
+          <button class="tab active" data-filter="all">Все</button>
+          <button class="tab" data-filter="todo">Не сдано</button>
+          <button class="tab" data-filter="submitted">На проверке</button>
+          <button class="tab" data-filter="graded">Оценённые</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Прогресс загрузки -->
+    <section class="loading-box hidden" id="loadingBox">
+      <div class="spinner"></div>
+      <div class="loading-text" id="loadingText">Загрузка списка курсов...</div>
+      <div class="loading-progress-wrap">
+        <div class="loading-progress-bar" id="loadingProgressBar"></div>
+      </div>
+    </section>
+
+    <!-- Пустое состояние / ошибка / авторизация -->
+    <section class="state-box hidden" id="stateBox">
+      <div class="state-icon" id="stateIcon"></div>
+      <div class="state-title" id="stateTitle"></div>
+      <div class="state-desc" id="stateDesc"></div>
+      <div class="state-actions" id="stateActions"></div>
+    </section>
+
+    <!-- Основной список курсов -->
+    <main class="course-list" id="courseList"></main>
+
+    <footer class="footer hidden" id="footer">
+      <span id="updatedAtLabel"></span>
+      <button class="link-btn" id="toggleAllBtn">Развернуть все</button>
+    </footer>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
