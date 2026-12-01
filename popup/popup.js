@@ -6,6 +6,8 @@ import {
   getGradesCache,
   setGradesCache,
   clearGradesCache,
+  getCourseSectionsCache,
+  setCourseSectionsCache,
   isCacheFresh,
   getSettings,
 } from '../utils/storage.js';
@@ -13,6 +15,7 @@ import {
   detectActiveTabMoodle,
   fetchCourseList,
   fetchAllCourseGrades,
+  fetchCourseSections,
   hasOriginPermission,
   requestOriginPermission,
   revokeOriginPermission,
@@ -21,6 +24,7 @@ import {
 
 const els = {
   originLabel: document.getElementById('originLabel'),
+  expandTabBtn: document.getElementById('expandTabBtn'),
   refreshBtn: document.getElementById('refreshBtn'),
   settingsBtn: document.getElementById('settingsBtn'),
   settingsPanel: document.getElementById('settingsPanel'),
@@ -54,8 +58,48 @@ const state = {
   filter: 'all', // all | todo | submitted | graded
   search: '',
   expandedIds: new Set(),
+  sectionsByCourse: new Map(), // courseId -> { [cmid]: { sectionIndex, sectionName, orderInSection } }
+  loadingSections: new Set(),
   isLoading: false,
 };
+
+const MOD_TYPE_LABELS = {
+  assign: { label: 'Задание', cls: 'assign' },
+  quiz: { label: 'Тест', cls: 'quiz' },
+  forum: { label: 'Форум', cls: 'other' },
+  workshop: { label: 'Семинар', cls: 'other' },
+};
+
+async function ensureCourseSections(courseId, allowNetwork = true) {
+  const key = String(courseId);
+  if (!state.origin || state.sectionsByCourse.has(key) || state.loadingSections.has(key)) {
+    return;
+  }
+
+  const cached = await getCourseSectionsCache(state.origin, key);
+  if (cached) {
+    state.sectionsByCourse.set(key, cached);
+    renderCourses();
+    return;
+  }
+
+  if (!allowNetwork) return;
+
+  state.loadingSections.add(key);
+  renderCourses();
+
+  try {
+    const map = await fetchCourseSections(state.origin, key);
+    state.sectionsByCourse.set(key, map);
+    await setCourseSectionsCache(state.origin, key, map);
+  } catch {
+    // Если страница курса недоступна, оставляем обычный список
+    state.sectionsByCourse.set(key, {});
+  } finally {
+    state.loadingSections.delete(key);
+    renderCourses();
+  }
+}
 
 function openUrl(url) {
   if (!url) return;
@@ -156,6 +200,7 @@ function renderSummary() {
 function filterCourseItems(course) {
   const query = state.search.trim().toLowerCase();
   const courseMatches = !query || course.name.toLowerCase().includes(query);
+  const sectionsMap = state.sectionsByCourse.get(String(course.id));
 
   return (course.items || []).filter((item) => {
     if (state.filter === 'graded' && !item.isGraded) return false;
@@ -168,7 +213,9 @@ function filterCourseItems(course) {
     if (query && !courseMatches) {
       const inName = item.name.toLowerCase().includes(query);
       const inCat = (item.category || '').toLowerCase().includes(query);
-      return inName || inCat;
+      const secName = (item.cmid && sectionsMap?.[item.cmid]?.sectionName) || '';
+      const inSec = secName.toLowerCase().includes(query);
+      return inName || inCat || inSec;
     }
     return true;
   });
@@ -336,10 +383,12 @@ function createCourseCard(course) {
   header.addEventListener('click', () => {
     if (state.expandedIds.has(course.id)) {
       state.expandedIds.delete(course.id);
+      renderCourses();
     } else {
       state.expandedIds.add(course.id);
+      renderCourses();
+      ensureCourseSections(course.id, true);
     }
-    renderCourses();
   });
 
   card.appendChild(header);
@@ -388,6 +437,16 @@ function createCourseCard(course) {
     body.appendChild(bar);
 
     const items = filterCourseItems(course);
+    const courseKey = String(course.id);
+    const sectionsMap = state.sectionsByCourse.get(courseKey);
+    const isLoadingSec = state.loadingSections.has(courseKey);
+
+    if (isLoadingSec) {
+      const hint = document.createElement('div');
+      hint.className = 'sections-loading-hint';
+      hint.textContent = 'Группируем задания по темам курса...';
+      body.appendChild(hint);
+    }
 
     if (course.error) {
       const errDiv = document.createElement('div');
@@ -402,6 +461,43 @@ function createCourseCard(course) {
           ? 'В этом курсе пока нет оцениваемых заданий.'
           : 'Нет заданий под выбранный фильтр.';
       body.appendChild(emptyDiv);
+    } else if (sectionsMap && Object.keys(sectionsMap).length > 0) {
+      // Группируем и сортируем задания по темам (секциям) из страницы курса
+      const enriched = items.map((item, origIdx) => {
+        const sec = item.cmid ? sectionsMap[item.cmid] : null;
+        return {
+          item,
+          origIdx,
+          sectionIndex: sec ? sec.sectionIndex : 9999,
+          sectionName: sec ? sec.sectionName : 'Общее / без темы',
+          orderInSection: sec ? sec.orderInSection : origIdx,
+          isGeneral: !sec,
+        };
+      });
+
+      enriched.sort((a, b) => {
+        if (a.sectionIndex !== b.sectionIndex) return a.sectionIndex - b.sectionIndex;
+        if (a.orderInSection !== b.orderInSection) return a.orderInSection - b.orderInSection;
+        return a.origIdx - b.origIdx;
+      });
+
+      let lastSectionKey = null;
+      let currentGroupEl = null;
+      for (const entry of enriched) {
+        const secKey = `${entry.sectionIndex}:${entry.sectionName}`;
+        if (secKey !== lastSectionKey) {
+          lastSectionKey = secKey;
+          currentGroupEl = document.createElement('div');
+          currentGroupEl.className = 'section-group';
+
+          const secEl = document.createElement('div');
+          secEl.className = `section-header${entry.isGeneral ? ' general' : ''}`;
+          secEl.textContent = entry.sectionName;
+          currentGroupEl.appendChild(secEl);
+          body.appendChild(currentGroupEl);
+        }
+        currentGroupEl.appendChild(createGradeItemRow(entry.item, course));
+      }
     } else {
       let lastCategory = null;
       for (const item of items) {
@@ -457,7 +553,15 @@ function createGradeItemRow(item, course) {
 
   const nameEl = document.createElement('span');
   nameEl.className = 'item-name';
-  nameEl.textContent = item.name;
+
+  const modMeta = item.modType ? MOD_TYPE_LABELS[item.modType] : null;
+  if (modMeta) {
+    const tag = document.createElement('span');
+    tag.className = `mod-tag ${modMeta.cls}`;
+    tag.textContent = modMeta.label;
+    nameEl.appendChild(tag);
+  }
+  nameEl.appendChild(document.createTextNode(item.name));
   nameLine.appendChild(nameEl);
 
   if (targetUrl) {
@@ -699,6 +803,12 @@ async function loadGrades(forceRefresh = false) {
 }
 
 function bindEvents() {
+  if (els.expandTabBtn) {
+    els.expandTabBtn.addEventListener('click', () => {
+      openUrl(chrome.runtime.getURL('popup/popup.html?full=1'));
+    });
+  }
+
   els.refreshBtn.addEventListener('click', () => {
     if (!state.isLoading) loadGrades(true);
   });
@@ -735,6 +845,7 @@ function bindEvents() {
       await clearMoodleOrigin();
       state.origin = null;
       state.courses = [];
+      state.sectionsByCourse.clear();
       state.updatedAt = null;
       els.settingsPanel.classList.add('hidden');
       loadGrades(false);
@@ -747,6 +858,7 @@ function bindEvents() {
 
   els.clearCacheBtn.addEventListener('click', async () => {
     await clearGradesCache();
+    state.sectionsByCourse.clear();
     state.updatedAt = null;
     els.cacheInfoText.textContent = 'Кэш очищен';
     loadGrades(true);
@@ -770,14 +882,23 @@ function bindEvents() {
   els.toggleAllBtn.addEventListener('click', () => {
     if (state.expandedIds.size >= state.courses.length) {
       state.expandedIds.clear();
+      renderCourses();
     } else {
-      state.courses.forEach((c) => state.expandedIds.add(c.id));
+      state.courses.forEach((c) => {
+        state.expandedIds.add(c.id);
+        ensureCourseSections(c.id, false);
+      });
+      renderCourses();
     }
-    renderCourses();
   });
 }
 
 async function init() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('full') === '1') {
+    document.body.classList.add('fullpage');
+  }
+
   bindEvents();
 
   const detected = await detectActiveTabMoodle();

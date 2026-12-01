@@ -4,6 +4,7 @@ import {
   parseCoursesFromHtml,
   parseUserGradeReport,
   parseAssignIndex,
+  parseCourseSections,
 } from './parser.js';
 
 export class MoodleAuthError extends Error {
@@ -153,6 +154,14 @@ export async function fetchCourseList(origin, activeTab = null) {
 
   const { html } = await fetchHtml(`${origin}/my/`);
   return parseCoursesFromHtml(html, origin);
+}
+
+/**
+ * Загружает структуру тем (секций) курса (/course/view.php?id=...)
+ */
+export async function fetchCourseSections(origin, courseId) {
+  const { html } = await fetchHtml(`${origin}/course/view.php?id=${courseId}`);
+  return parseCourseSections(html, origin);
 }
 
 /**

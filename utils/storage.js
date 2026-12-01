@@ -1,8 +1,11 @@
 const STORAGE_KEYS = {
   MOODLE_ORIGIN: 'moodle_origin',
   GRADES_CACHE: 'grades_cache',
+  SECTIONS_CACHE: 'sections_cache',
   SETTINGS: 'settings',
 };
+
+const SECTIONS_TTL_MS = 24 * 60 * 60 * 1000; // 24 часа
 
 const DEFAULT_SETTINGS = {
   cacheTtlMinutes: 15,
@@ -21,7 +24,11 @@ export async function setMoodleOrigin(origin) {
 }
 
 export async function clearMoodleOrigin() {
-  await chrome.storage.local.remove([STORAGE_KEYS.MOODLE_ORIGIN, STORAGE_KEYS.GRADES_CACHE]);
+  await chrome.storage.local.remove([
+    STORAGE_KEYS.MOODLE_ORIGIN,
+    STORAGE_KEYS.GRADES_CACHE,
+    STORAGE_KEYS.SECTIONS_CACHE,
+  ]);
 }
 
 export async function getSettings() {
@@ -50,7 +57,30 @@ export async function setGradesCache(origin, courses) {
 }
 
 export async function clearGradesCache() {
-  await chrome.storage.local.remove(STORAGE_KEYS.GRADES_CACHE);
+  await chrome.storage.local.remove([STORAGE_KEYS.GRADES_CACHE, STORAGE_KEYS.SECTIONS_CACHE]);
+}
+
+export async function getCourseSectionsCache(origin, courseId) {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SECTIONS_CACHE);
+  const all = result[STORAGE_KEYS.SECTIONS_CACHE];
+  if (!all || all.origin !== origin) return null;
+  const entry = all.byCourse?.[String(courseId)];
+  if (!entry || !entry.updatedAt) return null;
+  if (Date.now() - entry.updatedAt >= SECTIONS_TTL_MS) return null;
+  return entry.map || null;
+}
+
+export async function setCourseSectionsCache(origin, courseId, map) {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SECTIONS_CACHE);
+  const prev = result[STORAGE_KEYS.SECTIONS_CACHE];
+  const byCourse = prev && prev.origin === origin && prev.byCourse ? { ...prev.byCourse } : {};
+  byCourse[String(courseId)] = {
+    updatedAt: Date.now(),
+    map,
+  };
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.SECTIONS_CACHE]: { origin, byCourse },
+  });
 }
 
 export function isCacheFresh(cache, ttlMinutes = DEFAULT_SETTINGS.cacheTtlMinutes) {

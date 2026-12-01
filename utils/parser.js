@@ -172,6 +172,62 @@ export function parseAssignIndex(html, origin) {
 }
 
 /**
+ * Парсит страницу курса /course/view.php?id={courseId}
+ * Возвращает объект { [cmid]: { sectionIndex, sectionName, orderInSection } }
+ */
+export function parseCourseSections(html, origin) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const map = {};
+
+  const sectionEls = Array.from(
+    doc.querySelectorAll('li.section.course-section, li.section.main, section.course-section')
+  );
+
+  // Убираем возможные вложенные дубликаты
+  const uniqueSections = sectionEls.filter(
+    (el, idx) => sectionEls.findIndex((other) => other === el) === idx
+  );
+
+  uniqueSections.forEach((secEl, fallbackIndex) => {
+    const idMatch = (secEl.id || '').match(/section-(\d+)/i);
+    const dataNum = secEl.getAttribute('data-sectionid') || secEl.getAttribute('data-number');
+    const sectionIndex = idMatch
+      ? Number(idMatch[1])
+      : dataNum !== null && /^\d+$/.test(dataNum)
+        ? Number(dataNum)
+        : fallbackIndex;
+
+    const titleEl =
+      secEl.querySelector('h3.sectionname') ||
+      secEl.querySelector('[data-for="section_title"]') ||
+      secEl.querySelector('.sectionname') ||
+      secEl.querySelector('.section-title');
+
+    let sectionName = cleanText(titleEl);
+    if (!sectionName) {
+      sectionName = sectionIndex === 0 ? 'Общее' : `Тема ${sectionIndex}`;
+    }
+
+    let orderInSection = 0;
+    const activityLinks = secEl.querySelectorAll('a[href*="/mod/"]');
+
+    activityLinks.forEach((link) => {
+      const absUrl = toAbsoluteUrl(link.getAttribute('href'), origin);
+      const { cmid } = extractModInfo(absUrl);
+      if (!cmid || map[cmid]) return;
+
+      map[cmid] = {
+        sectionIndex,
+        sectionName,
+        orderInSection: orderInSection++,
+      };
+    });
+  });
+
+  return map;
+}
+
+/**
  * Парсит страницу /grade/report/overview/index.php
  */
 export function parseOverviewReport(html, origin) {
