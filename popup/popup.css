@@ -788,6 +788,21 @@ body {
   flex-shrink: 0;
 }
 
+.settings-footer-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-danger-ghost {
+  background: var(--surface);
+  border-color: #f5c2c7;
+  color: var(--red);
+}
+
+.btn-danger-ghost:hover {
+  background: var(--red-bg);
+}
+
 .link-btn {
   border: none;
   background: none;

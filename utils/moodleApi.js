@@ -33,6 +33,27 @@ async function fetchHtml(url) {
 }
 
 /**
+ * Проверяет наличие опциональных прав на конкретный домен
+ */
+export async function hasOriginPermission(origin) {
+  return chrome.permissions.contains({ origins: [`${origin}/*`] });
+}
+
+/**
+ * Запрашивает опциональные права на конкретный домен
+ */
+export async function requestOriginPermission(origin) {
+  return chrome.permissions.request({ origins: [`${origin}/*`] });
+}
+
+/**
+ * Отзывает опциональные права на конкретный домен
+ */
+export async function revokeOriginPermission(origin) {
+  return chrome.permissions.remove({ origins: [`${origin}/*`] });
+}
+
+/**
  * Проверяет, открыта ли сейчас вкладка с Moodle, и возвращает её origin + tabId
  */
 export async function detectActiveTabMoodle() {

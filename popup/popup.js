@@ -1,6 +1,8 @@
 import {
   getMoodleOrigin,
   setMoodleOrigin,
+  clearMoodleOrigin,
+  normalizeOrigin,
   getGradesCache,
   setGradesCache,
   clearGradesCache,
@@ -11,6 +13,9 @@ import {
   detectActiveTabMoodle,
   fetchCourseList,
   fetchAllCourseGrades,
+  hasOriginPermission,
+  requestOriginPermission,
+  revokeOriginPermission,
   MoodleAuthError,
 } from '../utils/moodleApi.js';
 
@@ -133,10 +138,17 @@ function renderSummary() {
   for (const chip of chips) {
     const div = document.createElement('div');
     div.className = 'summary-chip';
-    div.innerHTML = `
-      <div class="summary-chip-value ${chip.cls}">${chip.value}</div>
-      <div class="summary-chip-label">${chip.label}</div>
-    `;
+
+    const valEl = document.createElement('div');
+    valEl.className = `summary-chip-value ${chip.cls}`;
+    valEl.textContent = chip.value;
+
+    const lblEl = document.createElement('div');
+    lblEl.className = 'summary-chip-label';
+    lblEl.textContent = chip.label;
+
+    div.appendChild(valEl);
+    div.appendChild(lblEl);
     els.summaryBar.appendChild(div);
   }
 }
@@ -228,55 +240,98 @@ function createCourseCard(course) {
   }
 
   let countsText = '';
-  const statusPills = [];
-
   if (course.error) {
     countsText = 'Ошибка загрузки';
-    statusPills.push(`<span class="pending-pill">Ошибка</span>`);
   } else if (totalItems === 0) {
     countsText = 'Заданий в журнале нет';
   } else if (ungradedItems === 0) {
     countsText = `Оценено ${gradedItems} из ${totalItems}`;
-    statusPills.push(`<span class="done-pill">Все проверены</span>`);
   } else {
     countsText = `Оценено ${gradedItems} из ${totalItems}`;
-    if (submittedUngraded > 0) {
-      statusPills.push(`<span class="submitted-pill">${submittedUngraded} на проверке</span>`);
-    }
-    if (notSubmitted > 0) {
-      statusPills.push(`<span class="pending-pill">${notSubmitted} не сдано</span>`);
-    }
   }
 
   const header = document.createElement('div');
   header.className = 'course-header';
-  header.innerHTML = `
-    <div class="course-top-row">
-      <div class="course-name"></div>
-      <div class="course-right">
-        <div class="grade-pill ${pillLevel}"></div>
-        <div class="chevron">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </div>
-      </div>
-    </div>
-    <div class="course-bottom-row">
-      <div class="course-progress-wrap">
-        ${
-          totalItems > 0
-            ? `<div class="progress-mini"><div class="progress-mini-fill" style="width:${ratio}%"></div></div>`
-            : ''
-        }
-        <span class="course-counts">${countsText}</span>
-      </div>
-      <div class="course-status-pills">${statusPills.join('')}</div>
-    </div>
-  `;
 
-  header.querySelector('.course-name').textContent = course.name;
-  header.querySelector('.grade-pill').textContent = pillText;
+  const topRow = document.createElement('div');
+  topRow.className = 'course-top-row';
+
+  const nameEl = document.createElement('div');
+  nameEl.className = 'course-name';
+  nameEl.textContent = course.name;
+
+  const rightEl = document.createElement('div');
+  rightEl.className = 'course-right';
+
+  const pillEl = document.createElement('div');
+  pillEl.className = `grade-pill ${pillLevel}`;
+  pillEl.textContent = pillText;
+
+  const chevronEl = document.createElement('div');
+  chevronEl.className = 'chevron';
+  chevronEl.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+
+  rightEl.appendChild(pillEl);
+  rightEl.appendChild(chevronEl);
+
+  topRow.appendChild(nameEl);
+  topRow.appendChild(rightEl);
+
+  const bottomRow = document.createElement('div');
+  bottomRow.className = 'course-bottom-row';
+
+  const progressWrap = document.createElement('div');
+  progressWrap.className = 'course-progress-wrap';
+
+  if (totalItems > 0) {
+    const mini = document.createElement('div');
+    mini.className = 'progress-mini';
+    const fill = document.createElement('div');
+    fill.className = 'progress-mini-fill';
+    fill.style.width = `${ratio}%`;
+    mini.appendChild(fill);
+    progressWrap.appendChild(mini);
+  }
+
+  const countsSpan = document.createElement('span');
+  countsSpan.className = 'course-counts';
+  countsSpan.textContent = countsText;
+  progressWrap.appendChild(countsSpan);
+
+  bottomRow.appendChild(progressWrap);
+
+  const statusPillsEl = document.createElement('div');
+  statusPillsEl.className = 'course-status-pills';
+
+  if (course.error) {
+    const p = document.createElement('span');
+    p.className = 'pending-pill';
+    p.textContent = 'Ошибка';
+    statusPillsEl.appendChild(p);
+  } else if (totalItems > 0 && ungradedItems === 0) {
+    const p = document.createElement('span');
+    p.className = 'done-pill';
+    p.textContent = 'Все проверены';
+    statusPillsEl.appendChild(p);
+  } else {
+    if (submittedUngraded > 0) {
+      const p = document.createElement('span');
+      p.className = 'submitted-pill';
+      p.textContent = `${submittedUngraded} на проверке`;
+      statusPillsEl.appendChild(p);
+    }
+    if (notSubmitted > 0) {
+      const p = document.createElement('span');
+      p.className = 'pending-pill';
+      p.textContent = `${notSubmitted} не сдано`;
+      statusPillsEl.appendChild(p);
+    }
+  }
+
+  bottomRow.appendChild(statusPillsEl);
+
+  header.appendChild(topRow);
+  header.appendChild(bottomRow);
 
   header.addEventListener('click', () => {
     if (state.expandedIds.has(course.id)) {
@@ -295,22 +350,41 @@ function createCourseCard(course) {
 
     const bar = document.createElement('div');
     bar.className = 'course-body-bar';
-    const pctStr = course.courseTotal?.percentageText
+
+    const pctSpan = document.createElement('span');
+    pctSpan.textContent = course.courseTotal?.percentageText
       ? `Итог: ${course.courseTotal.percentageText}`
       : 'Список заданий';
-    bar.innerHTML = `
-      <span>${pctStr}</span>
-      <div class="course-ext-links">
-        <a class="ext-link" href="${course.courseUrl}">Курс ↗</a>
-        <a class="ext-link" href="${course.gradesUrl}">Все оценки ↗</a>
-      </div>
-    `;
-    bar.querySelectorAll('a.ext-link').forEach((link) => {
-      link.addEventListener('click', (e) => {
+    bar.appendChild(pctSpan);
+
+    const extLinks = document.createElement('div');
+    extLinks.className = 'course-ext-links';
+
+    if (course.courseUrl) {
+      const link1 = document.createElement('a');
+      link1.className = 'ext-link';
+      link1.href = course.courseUrl;
+      link1.textContent = 'Курс ↗';
+      link1.addEventListener('click', (e) => {
         e.preventDefault();
-        openUrl(link.href);
+        openUrl(course.courseUrl);
       });
-    });
+      extLinks.appendChild(link1);
+    }
+
+    if (course.gradesUrl) {
+      const link2 = document.createElement('a');
+      link2.className = 'ext-link';
+      link2.href = course.gradesUrl;
+      link2.textContent = 'Все оценки ↗';
+      link2.addEventListener('click', (e) => {
+        e.preventDefault();
+        openUrl(course.gradesUrl);
+      });
+      extLinks.appendChild(link2);
+    }
+
+    bar.appendChild(extLinks);
     body.appendChild(bar);
 
     const items = filterCourseItems(course);
@@ -475,6 +549,8 @@ function updateToggleAllLabel() {
 
 async function loadGrades(forceRefresh = false) {
   if (!state.origin) {
+    els.originLabel.textContent = 'Сайт не подключён';
+    els.originInput.value = '';
     showState({
       icon: '🎓',
       title: 'Откройте сайт Moodle',
@@ -493,8 +569,38 @@ async function loadGrades(forceRefresh = false) {
     return;
   }
 
-  els.originLabel.textContent = state.origin.replace(/^https?:\/\//, '');
+  const host = state.origin.replace(/^https?:\/\//, '');
+  els.originLabel.textContent = host;
   els.originInput.value = state.origin;
+
+  const granted = await hasOriginPermission(state.origin);
+  if (!granted) {
+    showState({
+      icon: '🔐',
+      title: 'Подключить сайт Moodle',
+      desc: `Чтобы загружать оценки с ${host}, выдай разрешение только для этого сайта. К другим вкладкам и сайтам доступа не будет.`,
+      actions: [
+        {
+          label: `Подключить ${host}`,
+          primary: true,
+          onClick: async () => {
+            const ok = await requestOriginPermission(state.origin);
+            if (ok) {
+              loadGrades(true);
+            }
+          },
+        },
+        {
+          label: 'Указать другой сайт',
+          onClick: () => {
+            els.settingsPanel.classList.remove('hidden');
+            els.originInput.focus();
+          },
+        },
+      ],
+    });
+    return;
+  }
 
   const settings = await getSettings();
   if (!forceRefresh) {
@@ -602,16 +708,38 @@ function bindEvents() {
   });
 
   els.saveOriginBtn.addEventListener('click', async () => {
-    const saved = await setMoodleOrigin(els.originInput.value);
-    if (!saved) {
+    const normalized = normalizeOrigin(els.originInput.value);
+    if (!normalized) {
       els.originInput.focus();
       return;
     }
+    // Запрашиваем разрешение синхронно в рамках user gesture (до await storage)
+    const ok = await requestOriginPermission(normalized);
+    const saved = await setMoodleOrigin(normalized);
     state.origin = saved;
     els.settingsPanel.classList.add('hidden');
     await clearGradesCache();
-    loadGrades(true);
+    if (ok) {
+      loadGrades(true);
+    } else {
+      loadGrades(false);
+    }
   });
+
+  const revokeBtn = document.getElementById('revokeOriginBtn');
+  if (revokeBtn) {
+    revokeBtn.addEventListener('click', async () => {
+      if (state.origin) {
+        await revokeOriginPermission(state.origin);
+      }
+      await clearMoodleOrigin();
+      state.origin = null;
+      state.courses = [];
+      state.updatedAt = null;
+      els.settingsPanel.classList.add('hidden');
+      loadGrades(false);
+    });
+  }
 
   els.originInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') els.saveOriginBtn.click();
