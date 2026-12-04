@@ -10,6 +10,7 @@ import {
   setCourseSectionsCache,
   isCacheFresh,
   getSettings,
+  updateSettings,
 } from '../utils/storage.js';
 import {
   detectActiveTabMoodle,
@@ -21,9 +22,11 @@ import {
   revokeOriginPermission,
   MoodleAuthError,
 } from '../utils/moodleApi.js';
+import { syncSiteDarkTheme } from '../utils/themeManager.js';
 
 const els = {
   originLabel: document.getElementById('originLabel'),
+  darkThemeToggle: document.getElementById('darkThemeToggle'),
   expandTabBtn: document.getElementById('expandTabBtn'),
   refreshBtn: document.getElementById('refreshBtn'),
   settingsBtn: document.getElementById('settingsBtn'),
@@ -60,8 +63,17 @@ const state = {
   expandedIds: new Set(),
   sectionsByCourse: new Map(), // courseId -> { [cmid]: { sectionIndex, sectionName, orderInSection } }
   loadingSections: new Set(),
+  darkTheme: false,
   isLoading: false,
 };
+
+function applyPopupTheme(enabled) {
+  state.darkTheme = Boolean(enabled);
+  document.body.classList.toggle('dark', state.darkTheme);
+  if (els.darkThemeToggle) {
+    els.darkThemeToggle.checked = state.darkTheme;
+  }
+}
 
 const MOD_TYPE_LABELS = {
   assign: { label: 'Задание', cls: 'assign' },
@@ -690,6 +702,9 @@ async function loadGrades(forceRefresh = false) {
           onClick: async () => {
             const ok = await requestOriginPermission(state.origin);
             if (ok) {
+              if (state.darkTheme) {
+                await syncSiteDarkTheme(state.origin, true);
+              }
               loadGrades(true);
             }
           },
@@ -803,6 +818,15 @@ async function loadGrades(forceRefresh = false) {
 }
 
 function bindEvents() {
+  if (els.darkThemeToggle) {
+    els.darkThemeToggle.addEventListener('change', async () => {
+      const enabled = els.darkThemeToggle.checked;
+      applyPopupTheme(enabled);
+      await updateSettings({ darkTheme: enabled });
+      await syncSiteDarkTheme(state.origin, enabled);
+    });
+  }
+
   if (els.expandTabBtn) {
     els.expandTabBtn.addEventListener('click', () => {
       openUrl(chrome.runtime.getURL('popup/popup.html?full=1'));
@@ -830,6 +854,9 @@ function bindEvents() {
     els.settingsPanel.classList.add('hidden');
     await clearGradesCache();
     if (ok) {
+      if (state.darkTheme) {
+        await syncSiteDarkTheme(saved, true);
+      }
       loadGrades(true);
     } else {
       loadGrades(false);
@@ -840,6 +867,7 @@ function bindEvents() {
   if (revokeBtn) {
     revokeBtn.addEventListener('click', async () => {
       if (state.origin) {
+        await syncSiteDarkTheme(state.origin, false);
         await revokeOriginPermission(state.origin);
       }
       await clearMoodleOrigin();
@@ -899,6 +927,9 @@ async function init() {
     document.body.classList.add('fullpage');
   }
 
+  const settings = await getSettings();
+  applyPopupTheme(settings.darkTheme);
+
   bindEvents();
 
   const detected = await detectActiveTabMoodle();
@@ -907,6 +938,10 @@ async function init() {
     state.origin = await setMoodleOrigin(detected.origin);
   } else {
     state.origin = await getMoodleOrigin();
+  }
+
+  if (state.origin && state.darkTheme) {
+    syncSiteDarkTheme(state.origin, true);
   }
 
   await loadGrades(false);

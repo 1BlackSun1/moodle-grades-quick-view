@@ -1,0 +1,403 @@
+/* Единая графитовая тёмная тема для Moodle 4
+ * Активируется классом html.moodle-ext-dark для мгновенного переключения без перезагрузки.
+ * Верхняя шапка .navbar, левая боковая панель и картинки не трогаются.
+ */
+
+html.moodle-ext-dark {
+  color-scheme: dark;
+  background-color: #181a1f !important;
+}
+
+/* Переопределяем CSS-переменные только внутри основного контента #page (не трогаем шапку и левый сайдбар) */
+html.moodle-ext-dark #page,
+html.moodle-ext-dark #page-wrapper {
+  --white: #181a1f;
+  --light: #181a1f;
+  --gray-100: #181a1f;
+  --gray-200: #22252d;
+  --gray-300: #2e333d;
+  --gray-400: #444b59;
+  --gray-500: #78808f;
+  --gray-600: #9aa0a6;
+  --gray-700: #c4c9d1;
+  --gray-800: #dde1e7;
+  --gray-900: #e8eaed;
+
+  --body-bg: #181a1f;
+  --body-color: #e8eaed;
+  --border-color: #2e333d;
+  --card-bg: #181a1f;
+  --card-border-color: #2e333d;
+
+  --bs-body-bg: #181a1f;
+  --bs-body-color: #e8eaed;
+  --bs-secondary-bg: #181a1f;
+  --bs-tertiary-bg: #181a1f;
+  --bs-border-color: #2e333d;
+  --bs-card-bg: #181a1f;
+  --bs-light: #181a1f;
+  --bs-white: #181a1f;
+}
+
+/* Единый графитовый фон страницы и контейнеров внутри #page */
+html.moodle-ext-dark body,
+html.moodle-ext-dark #page,
+html.moodle-ext-dark #page-wrapper,
+html.moodle-ext-dark #topofscroll,
+html.moodle-ext-dark .pagelayout-standard #page.drawers .main-inner,
+html.moodle-ext-dark #page.drawers .main-inner,
+html.moodle-ext-dark .main-inner,
+html.moodle-ext-dark #region-main-box,
+html.moodle-ext-dark #region-main,
+html.moodle-ext-dark [role="main"],
+html.moodle-ext-dark .rui-main-content,
+html.moodle-ext-dark #page .wrapper-page,
+html.moodle-ext-dark #page .wrapper-fw,
+html.moodle-ext-dark #page .wrapper-md,
+html.moodle-ext-dark #page .wrapper-xl,
+html.moodle-ext-dark .secondary-navigation,
+html.moodle-ext-dark .secondary-navigation .navigation,
+html.moodle-ext-dark .secondary-navigation .navigation .nav-tabs,
+html.moodle-ext-dark .moremenu .nav-tabs,
+html.moodle-ext-dark #page .card,
+html.moodle-ext-dark #page .card-body,
+html.moodle-ext-dark #page .card-header,
+html.moodle-ext-dark #page .card-footer,
+html.moodle-ext-dark #page .block,
+html.moodle-ext-dark #page .block .card-body,
+html.moodle-ext-dark .course-content,
+html.moodle-ext-dark .course-content ul.topics,
+html.moodle-ext-dark .course-content ul.weeks,
+html.moodle-ext-dark .course-content .section,
+html.moodle-ext-dark .course-content li.section,
+html.moodle-ext-dark .course-section,
+html.moodle-ext-dark .section-item,
+html.moodle-ext-dark .course-section .content,
+html.moodle-ext-dark .rui-course-section,
+html.moodle-ext-dark .section-collapsemenu,
+html.moodle-ext-dark ul.section,
+html.moodle-ext-dark li.activity,
+html.moodle-ext-dark li.activity > div,
+html.moodle-ext-dark .activity-wrapper,
+html.moodle-ext-dark .activity-basis,
+html.moodle-ext-dark .activity-grid,
+html.moodle-ext-dark .activity-item,
+html.moodle-ext-dark .activity-item:not(.activityinline),
+html.moodle-ext-dark .activity-instance,
+html.moodle-ext-dark .activity-name-area,
+html.moodle-ext-dark .activity-info,
+html.moodle-ext-dark .activity-altcontent,
+html.moodle-ext-dark .activity-dates,
+html.moodle-ext-dark .rui-activity-wrapper,
+html.moodle-ext-dark .activityiconcontainer,
+html.moodle-ext-dark .activity-icon,
+html.moodle-ext-dark .rui-icon-container,
+html.moodle-ext-dark [data-region="myoverview"] .card,
+html.moodle-ext-dark [data-region="myoverview"] .card-body,
+html.moodle-ext-dark [data-region="myoverview"] .card-footer,
+html.moodle-ext-dark [data-region="myoverview"] .dashboard-card,
+html.moodle-ext-dark [data-region="myoverview"] .dashboard-card-footer,
+html.moodle-ext-dark [data-region="myoverview"] .course-info-container,
+html.moodle-ext-dark .rui-course-card,
+html.moodle-ext-dark .rui-course-card-wrapper,
+html.moodle-ext-dark .rui-course-card-body,
+html.moodle-ext-dark .rui-course-card-footer,
+html.moodle-ext-dark .rui-course-card-content,
+html.moodle-ext-dark .rui-course-card-progress-bar,
+html.moodle-ext-dark .rui-course-cat-badge,
+html.moodle-ext-dark .course-card,
+html.moodle-ext-dark .course-listitem,
+html.moodle-ext-dark .dashboard-card,
+html.moodle-ext-dark .dashboard-card-footer,
+html.moodle-ext-dark .course-category,
+html.moodle-ext-dark .categoryname,
+html.moodle-ext-dark .modal-content,
+html.moodle-ext-dark .modal-header,
+html.moodle-ext-dark .modal-body,
+html.moodle-ext-dark .modal-footer,
+html.moodle-ext-dark #page .dropdown-menu,
+html.moodle-ext-dark .popover,
+html.moodle-ext-dark .popover-header,
+html.moodle-ext-dark .popover-body,
+html.moodle-ext-dark #page .list-group-item,
+html.moodle-ext-dark #page .box,
+html.moodle-ext-dark #page .well,
+html.moodle-ext-dark #page .generalbox,
+html.moodle-ext-dark #page .bg-white,
+html.moodle-ext-dark #page .bg-light,
+html.moodle-ext-dark .courseindex,
+html.moodle-ext-dark .courseindex .courseindex-item,
+html.moodle-ext-dark #page table,
+html.moodle-ext-dark #page .table,
+html.moodle-ext-dark #page .generaltable,
+html.moodle-ext-dark .user-report-container,
+html.moodle-ext-dark table.user-grade,
+html.moodle-ext-dark table.user-grade tr,
+html.moodle-ext-dark #page .table th,
+html.moodle-ext-dark #page .table td,
+html.moodle-ext-dark #page .generaltable th,
+html.moodle-ext-dark #page .generaltable td,
+html.moodle-ext-dark table.user-grade th,
+html.moodle-ext-dark table.user-grade td,
+html.moodle-ext-dark .que .info,
+html.moodle-ext-dark .que .formulation,
+html.moodle-ext-dark .que .outcome,
+html.moodle-ext-dark .que .comment,
+html.moodle-ext-dark .path-mod-quiz .qnbutton,
+html.moodle-ext-dark #page-footer,
+html.moodle-ext-dark footer.footer-popover {
+  background-color: #181a1f !important;
+  color: #e8eaed !important;
+  border-color: #2e333d !important;
+}
+
+/* ===== ПОЛОСКА ЗАГОЛОВКА ТЕМЫ (как в светлой теме — ровная плашка с аккуратной стрелкой) ===== */
+html.moodle-ext-dark .course-section-header,
+html.moodle-ext-dark .rui-course-section-header,
+html.moodle-ext-dark .course-section .course-section-header,
+html.moodle-ext-dark .rui-course-header-btn {
+  background-color: #20232a !important;
+  border: 1px solid #2e333d !important;
+  border-radius: 8px !important;
+  color: #e8eaed !important;
+}
+
+html.moodle-ext-dark .course-section-header .sectionname,
+html.moodle-ext-dark .course-section-header .sectionname a,
+html.moodle-ext-dark .course-section-header h3,
+html.moodle-ext-dark .course-section-header h3 a,
+html.moodle-ext-dark .rui-course-section-header a,
+html.moodle-ext-dark .rui-course-header-btn .sectionname,
+html.moodle-ext-dark .rui-course-header-btn h3,
+html.moodle-ext-dark .rui-course-header-btn a {
+  background-color: transparent !important;
+  color: #e8eaed !important;
+  text-decoration: none !important;
+}
+
+/* Убираем белый квадрат у кнопки-стрелки сворачивания темы справа */
+html.moodle-ext-dark .course-section-header .btn,
+html.moodle-ext-dark .course-section-header a.btn,
+html.moodle-ext-dark .course-section-header button,
+html.moodle-ext-dark .course-section-header .icons-collapse-expand,
+html.moodle-ext-dark .course-section-header .course-section-header-btn,
+html.moodle-ext-dark .rui-course-section-header .btn,
+html.moodle-ext-dark .rui-course-header-btn .btn,
+html.moodle-ext-dark .rui-course-header-btn button {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: #9aa0a6 !important;
+}
+
+html.moodle-ext-dark .course-section-header .btn:hover,
+html.moodle-ext-dark .course-section-header a.btn:hover,
+html.moodle-ext-dark .course-section-header button:hover,
+html.moodle-ext-dark .rui-course-header-btn:hover {
+  background-color: #262a34 !important;
+  color: #e8eaed !important;
+}
+
+/* Прозрачные заголовки и обложки курсов */
+html.moodle-ext-dark .page-header-headings,
+html.moodle-ext-dark .page-header-headings h1,
+html.moodle-ext-dark #page-header,
+html.moodle-ext-dark #page-header .card,
+html.moodle-ext-dark #page-header .card-body,
+html.moodle-ext-dark .dashboard-card-img,
+html.moodle-ext-dark .rui-course-card-img,
+html.moodle-ext-dark .rui-course-card-img-top,
+html.moodle-ext-dark .rui-course-card-img-top *,
+html.moodle-ext-dark .rui-course-card-icons,
+html.moodle-ext-dark .card-img,
+html.moodle-ext-dark .card-img-top,
+html.moodle-ext-dark [style*="background-image"] {
+  background-color: transparent !important;
+}
+
+/* Верхнюю шапку .navbar не трогаем вообще */
+html.moodle-ext-dark .navbar .wrapper-page,
+html.moodle-ext-dark .navbar .wrapper-fw,
+html.moodle-ext-dark .navbar .wrapper-md,
+html.moodle-ext-dark .navbar .wrapper-xl {
+  background-color: transparent !important;
+}
+
+/* Едва заметный отклик при наведении */
+html.moodle-ext-dark li.activity:hover,
+html.moodle-ext-dark li.activity:hover > div,
+html.moodle-ext-dark li.activity:hover .activity-item,
+html.moodle-ext-dark .activity-item:hover,
+html.moodle-ext-dark #page .list-group-item-action:hover,
+html.moodle-ext-dark #page .dropdown-item:hover,
+html.moodle-ext-dark #page .dropdown-item:focus,
+html.moodle-ext-dark .courseindex .courseindex-item:hover,
+html.moodle-ext-dark .courseindex .courseindex-item.pageitem,
+html.moodle-ext-dark table.user-grade tbody tr:hover td,
+html.moodle-ext-dark table.user-grade tbody tr:hover th,
+html.moodle-ext-dark #page .generaltable tbody tr:hover td {
+  background-color: #22252d !important;
+}
+
+/* Текст внутри #page — чистый светлый для контраста */
+html.moodle-ext-dark #page h1,
+html.moodle-ext-dark #page h2,
+html.moodle-ext-dark #page h3,
+html.moodle-ext-dark #page h4,
+html.moodle-ext-dark #page h5,
+html.moodle-ext-dark #page h6,
+html.moodle-ext-dark #page .h1,
+html.moodle-ext-dark #page .h2,
+html.moodle-ext-dark #page .h3,
+html.moodle-ext-dark #page .h4,
+html.moodle-ext-dark #page .h5,
+html.moodle-ext-dark #page .h6,
+html.moodle-ext-dark #page .coursename,
+html.moodle-ext-dark #page .activityname,
+html.moodle-ext-dark #page .instancename,
+html.moodle-ext-dark #page label,
+html.moodle-ext-dark #page legend,
+html.moodle-ext-dark #page .col-form-label,
+html.moodle-ext-dark #page .text-dark,
+html.moodle-ext-dark #page .text-body,
+html.moodle-ext-dark #page .dropdown-item,
+html.moodle-ext-dark .activity-dates,
+html.moodle-ext-dark .activity-dates *,
+html.moodle-ext-dark .activity-altcontent,
+html.moodle-ext-dark .activity-altcontent *,
+html.moodle-ext-dark .description,
+html.moodle-ext-dark .description *,
+html.moodle-ext-dark .contentafterlink,
+html.moodle-ext-dark .contentafterlink *,
+html.moodle-ext-dark .summary,
+html.moodle-ext-dark .summary *,
+html.moodle-ext-dark .no-overflow,
+html.moodle-ext-dark .no-overflow p,
+html.moodle-ext-dark .no-overflow span,
+html.moodle-ext-dark .no-overflow li {
+  color: #e8eaed !important;
+}
+
+html.moodle-ext-dark #page .text-muted,
+html.moodle-ext-dark #page .text-secondary,
+html.moodle-ext-dark #page .dimmed_text,
+html.moodle-ext-dark #page .dimmed,
+html.moodle-ext-dark #page .breadcrumb-item,
+html.moodle-ext-dark #page .breadcrumb-item + .breadcrumb-item::before,
+html.moodle-ext-dark #page .small,
+html.moodle-ext-dark #page small {
+  color: #9aa0a6 !important;
+}
+
+/* Ссылки внутри #page (кроме заголовков тем, кнопок и вкладок) */
+html.moodle-ext-dark #page a:not(.btn):not(.nav-link):not(.badge):not(.icons-collapse-expand),
+html.moodle-ext-dark #page-footer a {
+  color: #6cbef0 !important;
+}
+
+html.moodle-ext-dark #page a:not(.btn):not(.nav-link):not(.badge):not(.icons-collapse-expand):hover,
+html.moodle-ext-dark #page-footer a:hover {
+  color: #93d3f8 !important;
+}
+
+/* Но названия тем и названия курсов на карточках остаются чётко-белыми */
+html.moodle-ext-dark #page .course-section-header a,
+html.moodle-ext-dark #page .rui-course-header-btn a,
+html.moodle-ext-dark #page .sectionname a,
+html.moodle-ext-dark #page .rui-course-card-title a,
+html.moodle-ext-dark #page .rui-course-card-title a span {
+  color: #e8eaed !important;
+}
+
+/* Вторичная навигация (Курс / Участники / Оценки / Компетенции) */
+html.moodle-ext-dark .secondary-navigation .navigation .nav-tabs .nav-link,
+html.moodle-ext-dark .moremenu .nav-tabs .nav-link,
+html.moodle-ext-dark #page .nav-link {
+  color: #9aa0a6 !important;
+  background-color: transparent !important;
+}
+
+html.moodle-ext-dark .secondary-navigation .navigation .nav-tabs .nav-link.active,
+html.moodle-ext-dark .moremenu .nav-tabs .nav-link.active,
+html.moodle-ext-dark #page .nav-link.active,
+html.moodle-ext-dark #page .nav-link.active_tree_node {
+  background-color: #252932 !important;
+  color: #e8eaed !important;
+  border-color: #363c48 !important;
+  border-bottom-color: #6cbef0 !important;
+}
+
+/* Кнопка открытия индекса курса слева вверху */
+html.moodle-ext-dark .btn-drawer--left,
+html.moodle-ext-dark .drawertoggle.btn-drawer {
+  background-color: #20232a !important;
+  color: #e8eaed !important;
+  border: 1px solid #2e333d !important;
+}
+
+html.moodle-ext-dark .btn-drawer--left:hover,
+html.moodle-ext-dark .drawertoggle.btn-drawer:hover {
+  background-color: #2a2e38 !important;
+}
+
+/* Поля ввода и кнопки внутри #page (включая кнопку ≡ бокового меню курса) */
+html.moodle-ext-dark #page input[type="text"],
+html.moodle-ext-dark #page input[type="search"],
+html.moodle-ext-dark #page input[type="email"],
+html.moodle-ext-dark #page input[type="password"],
+html.moodle-ext-dark #page input[type="number"],
+html.moodle-ext-dark #page input[type="url"],
+html.moodle-ext-dark #page textarea,
+html.moodle-ext-dark #page select,
+html.moodle-ext-dark #page .form-control,
+html.moodle-ext-dark #page .custom-select,
+html.moodle-ext-dark #page .editor_atto_content,
+html.moodle-ext-dark #page .editor_atto_toolbar,
+html.moodle-ext-dark #page .btn-secondary,
+html.moodle-ext-dark #page .btn-light,
+html.moodle-ext-dark #page .btn-outline-secondary,
+html.moodle-ext-dark #page .btn-outline-dark,
+html.moodle-ext-dark #page .btn.dropdown-toggle,
+html.moodle-ext-dark #page .icon-no-margin,
+html.moodle-ext-dark #page .drawer-toggler .btn,
+html.moodle-ext-dark #page .drawer-toggles .btn,
+html.moodle-ext-dark #page .drawer-left-toggle .btn,
+html.moodle-ext-dark #page .btn-drawer,
+html.moodle-ext-dark #page .page-link,
+html.moodle-ext-dark .rui-course-card .badge,
+html.moodle-ext-dark [data-region="myoverview"] .badge {
+  background-color: #181a1f !important;
+  color: #e8eaed !important;
+  border-color: #363c48 !important;
+}
+
+html.moodle-ext-dark #page .btn-secondary:hover,
+html.moodle-ext-dark #page .btn-light:hover,
+html.moodle-ext-dark #page .btn-outline-secondary:hover,
+html.moodle-ext-dark #page .btn-outline-dark:hover,
+html.moodle-ext-dark #page .drawer-toggler .btn:hover,
+html.moodle-ext-dark #page .drawer-toggles .btn:hover {
+  background-color: #22252d !important;
+  border-color: #4a5262 !important;
+}
+
+html.moodle-ext-dark #page input::placeholder,
+html.moodle-ext-dark #page textarea::placeholder {
+  color: #7c8492 !important;
+}
+
+/* Прогресс-бар, границы, разделители */
+html.moodle-ext-dark .progress,
+html.moodle-ext-dark .rui-course-card .progress {
+  background-color: #2a2e38 !important;
+}
+
+html.moodle-ext-dark #page .dropdown-divider,
+html.moodle-ext-dark #page hr,
+html.moodle-ext-dark #page .border,
+html.moodle-ext-dark #page .border-top,
+html.moodle-ext-dark #page .border-bottom,
+html.moodle-ext-dark #page .border-left,
+html.moodle-ext-dark #page .border-right {
+  border-color: #2e333d !important;
+}

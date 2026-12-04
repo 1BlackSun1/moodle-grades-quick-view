@@ -129,7 +129,69 @@ body.fullpage #expandTabBtn {
 
 .header-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+
+/* Ползунок тёмной темы в шапке */
+.theme-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 24px;
+  cursor: pointer;
+  margin-right: 2px;
+}
+
+.theme-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.theme-slider {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: background 0.2s, border-color 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 6px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.theme-slider::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s ease;
+}
+
+.theme-switch input:checked + .theme-slider {
+  background: #1c212b;
+  border-color: rgba(255, 255, 255, 0.35);
+  justify-content: flex-start;
+}
+
+.theme-switch input:checked + .theme-slider::before {
+  transform: translateX(20px);
+  background: #e4e7ec;
+}
+
+.theme-moon {
+  pointer-events: none;
 }
 
 .icon-btn {
@@ -901,4 +963,98 @@ body.fullpage #expandTabBtn {
 .link-btn:hover {
   text-decoration: underline;
   color: var(--moodle-blue-dark);
+}
+
+/* Графитовая тёмная тема самого окна расширения */
+body.dark {
+  color-scheme: dark;
+  --moodle-blue: #0f8bc6;
+  --moodle-blue-dark: #4db3e8;
+  --moodle-blue-soft: #1b2c38;
+  --moodle-blue-border: #2c4a60;
+
+  --bg: #181a1f;
+  --surface: #21242b;
+  --surface-hover: #282c35;
+  --border: #323742;
+  --border-strong: #414857;
+
+  --text: #e4e7ec;
+  --text-secondary: #9aa3b2;
+  --text-muted: #747d8c;
+
+  --green: #7ee2a8;
+  --green-bar: #38a169;
+  --green-bg: #1c3627;
+  --amber: #f6c46d;
+  --amber-bg: #362a16;
+  --red: #f89ca4;
+  --red-bg: #3b1e23;
+  --gray-bg: #2a2f3a;
+}
+
+body.dark.fullpage {
+  background: #121418;
+}
+
+body.dark .course-card.open {
+  border-color: var(--moodle-blue-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+body.dark .course-body {
+  background: #1a1d23;
+}
+
+body.dark .course-body-bar {
+  border-bottom-color: #2c313c;
+}
+
+body.dark .section-group {
+  background: #21242b;
+  border-color: #323742;
+  box-shadow: none;
+}
+
+body.dark .section-header {
+  background: #242b35;
+  border-bottom-color: #323a47;
+  color: #eef1f5;
+}
+
+body.dark .section-header.general {
+  background: #262a33;
+  color: var(--text-secondary);
+}
+
+body.dark .section-group .grade-item + .grade-item {
+  border-top-color: #2b303a;
+}
+
+body.dark .progress-mini {
+  background: #2e3340;
+}
+
+body.dark .status-dot.none {
+  background: transparent;
+  border-color: #646d7d;
+}
+
+body.dark .mod-tag.assign {
+  background: #1b2f3d;
+  color: #7ccbf4;
+}
+
+body.dark .mod-tag.quiz {
+  background: #2f2242;
+  color: #cfa9f8;
+}
+
+body.dark .btn-danger-ghost {
+  border-color: #5e2c33;
+  color: #f89ca4;
+}
+
+body.dark .course-list::-webkit-scrollbar-thumb {
+  background: #3d4352;
 }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Grades Quick View for Moodle",
-  "version": "0.1.2",
-  "version_name": "0.1.2-alpha",
+  "version": "0.2.0",
+  "version_name": "0.2.0-alpha",
   "description": "Быстрый просмотр оценок и статусов заданий в Moodle. Неофициальное расширение, не связано с Moodle Pty Ltd.",
   "icons": {
     "16": "icons/icon16.png",
