@@ -100,6 +100,17 @@
     <!-- Основной список курсов -->
     <main class="course-list" id="courseList"></main>
 
+    <!-- Прогресс скачивания материалов курса/темы -->
+    <section class="download-bar hidden" id="downloadBar">
+      <div class="download-bar-top">
+        <span class="download-bar-text" id="downloadBarText">Подготовка архива...</span>
+        <button class="download-cancel-btn" id="downloadCancelBtn" type="button">Отмена</button>
+      </div>
+      <div class="download-bar-track">
+        <div class="download-bar-fill" id="downloadBarFill"></div>
+      </div>
+    </section>
+
     <footer class="footer hidden" id="footer">
       <span id="updatedAtLabel"></span>
       <button class="link-btn" id="toggleAllBtn">Развернуть все</button>

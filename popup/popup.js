@@ -30,6 +30,7 @@ import {
 } from '../utils/moodleApi.js';
 import { syncSiteDarkTheme } from '../utils/themeManager.js';
 import { syncPassiveObserver } from '../utils/passiveSyncManager.js';
+import { downloadCourseArchive } from '../utils/courseDownloader.js';
 
 const els = {
   originLabel: document.getElementById('originLabel'),
@@ -55,6 +56,10 @@ const els = {
   stateDesc: document.getElementById('stateDesc'),
   stateActions: document.getElementById('stateActions'),
   courseList: document.getElementById('courseList'),
+  downloadBar: document.getElementById('downloadBar'),
+  downloadBarText: document.getElementById('downloadBarText'),
+  downloadBarFill: document.getElementById('downloadBarFill'),
+  downloadCancelBtn: document.getElementById('downloadCancelBtn'),
   footer: document.getElementById('footer'),
   updatedAtLabel: document.getElementById('updatedAtLabel'),
   toggleAllBtn: document.getElementById('toggleAllBtn'),
@@ -73,6 +78,7 @@ const state = {
   sectionsByCourse: new Map(), // courseId -> { [cmid]: { sectionIndex, sectionName, orderInSection } }
   loadingSections: new Set(),
   refreshingCourses: new Set(),
+  activeDownload: null, // { abortController }
   statusNotice: null,
   statusNoticeTimer: null,
   darkTheme: false,
@@ -352,10 +358,22 @@ function createCourseCard(course) {
   pillEl.className = `grade-pill ${pillLevel}`;
   pillEl.textContent = pillText;
 
+  const dlCourseBtn = document.createElement('button');
+  dlCourseBtn.type = 'button';
+  dlCourseBtn.className = 'course-dl-icon-btn';
+  dlCourseBtn.disabled = Boolean(state.activeDownload);
+  dlCourseBtn.title = 'Скачать все материалы предмета по темам (ZIP)';
+  dlCourseBtn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
+  dlCourseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    startCourseDownload(course, null);
+  });
+
   const chevronEl = document.createElement('div');
   chevronEl.className = 'chevron';
   chevronEl.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
 
+  rightEl.appendChild(dlCourseBtn);
   rightEl.appendChild(pillEl);
   rightEl.appendChild(chevronEl);
 
@@ -544,7 +562,27 @@ function createCourseCard(course) {
 
           const secEl = document.createElement('div');
           secEl.className = `section-header${entry.isGeneral ? ' general' : ''}`;
-          secEl.textContent = entry.sectionName;
+
+          const secTitleEl = document.createElement('span');
+          secTitleEl.className = 'section-header-title';
+          secTitleEl.textContent = entry.sectionName;
+          secEl.appendChild(secTitleEl);
+
+          if (!entry.isGeneral) {
+            const dlSecBtn = document.createElement('button');
+            dlSecBtn.type = 'button';
+            dlSecBtn.className = 'section-dl-btn';
+            dlSecBtn.disabled = Boolean(state.activeDownload);
+            dlSecBtn.title = 'Скачать файлы и описание этой темы (ZIP)';
+            dlSecBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span>ZIP</span>`;
+            const targetSecNum = entry.sectionIndex;
+            dlSecBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              startCourseDownload(course, targetSecNum);
+            });
+            secEl.appendChild(dlSecBtn);
+          }
+
           currentGroupEl.appendChild(secEl);
           body.appendChild(currentGroupEl);
         }
@@ -701,6 +739,61 @@ function updateToggleAllLabel() {
   const allExpanded =
     state.courses.length > 0 && state.expandedIds.size >= state.courses.length;
   els.toggleAllBtn.textContent = allExpanded ? 'Свернуть все' : 'Развернуть все';
+}
+
+async function startCourseDownload(course, moodleSectionNum = null) {
+  if (!state.origin || !course || state.activeDownload) return;
+
+  // При скачивании всего курса из маленького popup открываем полноэкранную вкладку,
+  // чтобы случайный клик мимо popup не оборвал скачивание 15 тем.
+  const isFullPage = document.body.classList.contains('fullpage');
+  if (moodleSectionNum === null && !isFullPage) {
+    const url = chrome.runtime.getURL(
+      `popup/popup.html?full=1&downloadCourse=${encodeURIComponent(course.id)}`
+    );
+    openUrl(url);
+    return;
+  }
+
+  const abortController = new AbortController();
+  state.activeDownload = { abortController };
+  els.downloadBar.classList.remove('hidden');
+  els.downloadBarText.textContent = 'Подготовка к скачиванию...';
+  els.downloadBarFill.style.width = '5%';
+  renderCourses();
+
+  try {
+    const result = await downloadCourseArchive({
+      origin: state.origin,
+      course,
+      moodleSectionNum,
+      signal: abortController.signal,
+      onProgress: ({ text, percent }) => {
+        els.downloadBarText.textContent = text;
+        els.downloadBarFill.style.width = `${Math.min(100, Math.max(0, Math.round(percent)))}%`;
+      },
+    });
+
+    const skippedNote =
+      result.skippedCount > 0 ? ` (пропущено >50 МБ: ${result.skippedCount})` : '';
+    showStatusNotice(
+      `Архив готов: ${result.filesCount} файл.${skippedNote}`,
+      7000
+    );
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      showStatusNotice('Скачивание отменено');
+    } else if (err instanceof MoodleAuthError) {
+      showStatusNotice('Сессия Moodle истекла — войдите заново');
+    } else {
+      showStatusNotice(`Ошибка скачивания: ${err.message || 'неизвестная ошибка'}`, 6000);
+    }
+  } finally {
+    state.activeDownload = null;
+    els.downloadBar.classList.add('hidden');
+    els.downloadBarFill.style.width = '0%';
+    renderCourses();
+  }
 }
 
 async function refreshSingleCourse(course) {
@@ -997,6 +1090,14 @@ function bindEvents() {
     });
   }
 
+  if (els.downloadCancelBtn) {
+    els.downloadCancelBtn.addEventListener('click', () => {
+      if (state.activeDownload?.abortController) {
+        state.activeDownload.abortController.abort();
+      }
+    });
+  }
+
   els.refreshBtn.title = 'Проверить обновления (Shift+клик — загрузить всё заново)';
   els.refreshBtn.addEventListener('click', (e) => {
     if (!state.isLoading) {
@@ -1117,6 +1218,16 @@ async function init() {
   }
 
   await loadGrades('auto');
+
+  const downloadCourseId = params.get('downloadCourse');
+  if (downloadCourseId && state.courses.length > 0) {
+    const targetCourse = state.courses.find((c) => String(c.id) === String(downloadCourseId));
+    if (targetCourse) {
+      state.expandedIds.add(targetCourse.id);
+      renderCourses();
+      startCourseDownload(targetCourse, null);
+    }
+  }
 }
 
 init();
