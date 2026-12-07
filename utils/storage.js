@@ -2,13 +2,14 @@ const STORAGE_KEYS = {
   MOODLE_ORIGIN: 'moodle_origin',
   GRADES_CACHE: 'grades_cache',
   SECTIONS_CACHE: 'sections_cache',
+  DIRTY_COURSES: 'dirty_courses',
   SETTINGS: 'settings',
 };
 
 const SECTIONS_TTL_MS = 24 * 60 * 60 * 1000; // 24 часа
 
 const DEFAULT_SETTINGS = {
-  cacheTtlMinutes: 15,
+  cacheTtlMinutes: 240, // 4 часа — расширение открывается мгновенно без лишней нагрузки на сервер
   darkTheme: false,
 };
 
@@ -29,6 +30,7 @@ export async function clearMoodleOrigin() {
     STORAGE_KEYS.MOODLE_ORIGIN,
     STORAGE_KEYS.GRADES_CACHE,
     STORAGE_KEYS.SECTIONS_CACHE,
+    STORAGE_KEYS.DIRTY_COURSES,
   ]);
 }
 
@@ -64,8 +66,77 @@ export async function setGradesCache(origin, courses) {
   return payload;
 }
 
+export async function touchGradesCacheTimestamp(origin) {
+  const cache = await getGradesCache(origin);
+  if (!cache) return null;
+  const payload = {
+    ...cache,
+    updatedAt: Date.now(),
+  };
+  await chrome.storage.local.set({ [STORAGE_KEYS.GRADES_CACHE]: payload });
+  return payload;
+}
+
+export async function updateSingleCourseInCache(origin, updatedCourse) {
+  const cache = await getGradesCache(origin);
+  if (!cache || !Array.isArray(cache.courses)) return null;
+  const targetId = String(updatedCourse.id);
+  let replaced = false;
+  const nextCourses = cache.courses.map((c) => {
+    if (String(c.id) === targetId) {
+      replaced = true;
+      return updatedCourse;
+    }
+    return c;
+  });
+  if (!replaced) {
+    nextCourses.push(updatedCourse);
+  }
+  return setGradesCache(origin, nextCourses);
+}
+
 export async function clearGradesCache() {
-  await chrome.storage.local.remove([STORAGE_KEYS.GRADES_CACHE, STORAGE_KEYS.SECTIONS_CACHE]);
+  await chrome.storage.local.remove([
+    STORAGE_KEYS.GRADES_CACHE,
+    STORAGE_KEYS.SECTIONS_CACHE,
+    STORAGE_KEYS.DIRTY_COURSES,
+  ]);
+}
+
+export async function getDirtyCourses(origin) {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.DIRTY_COURSES);
+  const data = result[STORAGE_KEYS.DIRTY_COURSES];
+  if (!data || data.origin !== origin || !data.ids) return new Set();
+  return new Set(Object.keys(data.ids));
+}
+
+export async function markCourseDirty(origin, courseId) {
+  if (!origin || !courseId) return;
+  const result = await chrome.storage.local.get(STORAGE_KEYS.DIRTY_COURSES);
+  const prev = result[STORAGE_KEYS.DIRTY_COURSES];
+  const ids = prev && prev.origin === origin && prev.ids ? { ...prev.ids } : {};
+  ids[String(courseId)] = Date.now();
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.DIRTY_COURSES]: { origin, ids },
+  });
+}
+
+export async function clearDirtyCourses(origin, courseIds = null) {
+  if (!origin) return;
+  if (!courseIds) {
+    await chrome.storage.local.remove([STORAGE_KEYS.DIRTY_COURSES]);
+    return;
+  }
+  const result = await chrome.storage.local.get(STORAGE_KEYS.DIRTY_COURSES);
+  const prev = result[STORAGE_KEYS.DIRTY_COURSES];
+  if (!prev || prev.origin !== origin || !prev.ids) return;
+  const ids = { ...prev.ids };
+  for (const id of courseIds) {
+    delete ids[String(id)];
+  }
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.DIRTY_COURSES]: { origin, ids },
+  });
 }
 
 export async function getCourseSectionsCache(origin, courseId) {

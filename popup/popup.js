@@ -5,7 +5,11 @@ import {
   normalizeOrigin,
   getGradesCache,
   setGradesCache,
+  touchGradesCacheTimestamp,
+  updateSingleCourseInCache,
   clearGradesCache,
+  getDirtyCourses,
+  clearDirtyCourses,
   getCourseSectionsCache,
   setCourseSectionsCache,
   isCacheFresh,
@@ -15,7 +19,9 @@ import {
 import {
   detectActiveTabMoodle,
   fetchCourseList,
+  fetchSingleCourseGrades,
   fetchAllCourseGrades,
+  selectCoursesToRefresh,
   fetchCourseSections,
   hasOriginPermission,
   requestOriginPermission,
@@ -23,6 +29,7 @@ import {
   MoodleAuthError,
 } from '../utils/moodleApi.js';
 import { syncSiteDarkTheme } from '../utils/themeManager.js';
+import { syncPassiveObserver } from '../utils/passiveSyncManager.js';
 
 const els = {
   originLabel: document.getElementById('originLabel'),
@@ -53,6 +60,8 @@ const els = {
   toggleAllBtn: document.getElementById('toggleAllBtn'),
 };
 
+const GLOBAL_REFRESH_COOLDOWN_MS = 60 * 1000; // 60 сек защита от лишних полных запросов
+
 const state = {
   origin: null,
   activeTab: null,
@@ -63,9 +72,26 @@ const state = {
   expandedIds: new Set(),
   sectionsByCourse: new Map(), // courseId -> { [cmid]: { sectionIndex, sectionName, orderInSection } }
   loadingSections: new Set(),
+  refreshingCourses: new Set(),
+  statusNotice: null,
+  statusNoticeTimer: null,
   darkTheme: false,
   isLoading: false,
 };
+
+function showStatusNotice(text, durationMs = 4500) {
+  state.statusNotice = text;
+  if (state.statusNoticeTimer) clearTimeout(state.statusNoticeTimer);
+  if (els.updatedAtLabel) {
+    els.updatedAtLabel.textContent = text;
+  }
+  state.statusNoticeTimer = setTimeout(() => {
+    state.statusNotice = null;
+    if (els.updatedAtLabel) {
+      els.updatedAtLabel.textContent = formatTimeAgo(state.updatedAt);
+    }
+  }, durationMs);
+}
 
 function applyPopupTheme(enabled) {
   state.darkTheme = Boolean(enabled);
@@ -266,7 +292,7 @@ function renderCourses() {
     }
   }
 
-  els.updatedAtLabel.textContent = formatTimeAgo(state.updatedAt);
+  els.updatedAtLabel.textContent = state.statusNotice || formatTimeAgo(state.updatedAt);
   els.cacheInfoText.textContent = state.updatedAt ? formatTimeAgo(state.updatedAt) : 'Кэш пуст';
   updateToggleAllLabel();
   showView('list');
@@ -420,6 +446,20 @@ function createCourseCard(course) {
 
     const extLinks = document.createElement('div');
     extLinks.className = 'course-ext-links';
+
+    const courseKeyStr = String(course.id);
+    const isRefreshingThis = state.refreshingCourses.has(courseKeyStr);
+    const refreshCourseBtn = document.createElement('button');
+    refreshCourseBtn.type = 'button';
+    refreshCourseBtn.className = `course-refresh-btn${isRefreshingThis ? ' spinning' : ''}`;
+    refreshCourseBtn.disabled = isRefreshingThis || state.isLoading;
+    refreshCourseBtn.title = 'Обновить только этот предмет (1–2 запроса)';
+    refreshCourseBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg><span>${isRefreshingThis ? 'Обновляем...' : 'Обновить'}</span>`;
+    refreshCourseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      refreshSingleCourse(course);
+    });
+    extLinks.appendChild(refreshCourseBtn);
 
     if (course.courseUrl) {
       const link1 = document.createElement('a');
@@ -663,7 +703,45 @@ function updateToggleAllLabel() {
   els.toggleAllBtn.textContent = allExpanded ? 'Свернуть все' : 'Развернуть все';
 }
 
-async function loadGrades(forceRefresh = false) {
+async function refreshSingleCourse(course) {
+  if (!state.origin || !course) return;
+  const key = String(course.id);
+  if (state.refreshingCourses.has(key) || state.isLoading) return;
+
+  state.refreshingCourses.add(key);
+  renderCourses();
+
+  try {
+    const updated = await fetchSingleCourseGrades(state.origin, course);
+    const cached = await updateSingleCourseInCache(state.origin, updated);
+    await clearDirtyCourses(state.origin, [course.id]);
+
+    if (cached) {
+      state.courses = cached.courses;
+      state.updatedAt = cached.updatedAt;
+    } else {
+      state.courses = state.courses.map((c) => (String(c.id) === key ? updated : c));
+    }
+    showStatusNotice(`Обновлён предмет: ${course.name}`);
+  } catch (err) {
+    if (err instanceof MoodleAuthError) {
+      showStatusNotice('Сессия Moodle истекла — войдите заново');
+    } else {
+      showStatusNotice('Не удалось обновить предмет');
+    }
+  } finally {
+    state.refreshingCourses.delete(key);
+    renderCourses();
+  }
+}
+
+/**
+ * Загружает оценки в одном из 3 режимов:
+ * - 'auto': мгновенно показывает свежий кэш (4 ч). Если были сдачи (dirty) — тихо докачивает только их.
+ * - 'smart': 1 лёгкий запрос overview + докачка ТОЛЬКО курсов, где изменился итог или были сдачи (с кулдауном 60 сек).
+ * - 'full': полная перезагрузка всех курсов (первый запуск, «Сбросить кэш» или Shift+клик).
+ */
+async function loadGrades(mode = 'auto') {
   if (!state.origin) {
     els.originLabel.textContent = 'Сайт не подключён';
     els.originInput.value = '';
@@ -702,10 +780,11 @@ async function loadGrades(forceRefresh = false) {
           onClick: async () => {
             const ok = await requestOriginPermission(state.origin);
             if (ok) {
+              await syncPassiveObserver(state.origin, true);
               if (state.darkTheme) {
                 await syncSiteDarkTheme(state.origin, true);
               }
-              loadGrades(true);
+              loadGrades('full');
             }
           },
         },
@@ -722,17 +801,57 @@ async function loadGrades(forceRefresh = false) {
   }
 
   const settings = await getSettings();
-  if (!forceRefresh) {
-    const cache = await getGradesCache(state.origin);
-    if (cache && isCacheFresh(cache, settings.cacheTtlMinutes)) {
-      state.courses = cache.courses;
-      state.updatedAt = cache.updatedAt;
+  const existingCache = await getGradesCache(state.origin);
+  const dirtyIds = await getDirtyCourses(state.origin);
+
+  // Режим 'auto': если кэш свежий — показываем мгновенно (0 запросов!)
+  if (mode === 'auto' && existingCache && isCacheFresh(existingCache, settings.cacheTtlMinutes)) {
+    state.courses = existingCache.courses;
+    state.updatedAt = existingCache.updatedAt;
+    renderCourses();
+
+    // Если пользователь недавно сдавал задания/тесты — тихо докачиваем ТОЛЬКО эти курсы
+    if (dirtyIds.size > 0) {
+      const dirtyCourses = existingCache.courses.filter((c) => dirtyIds.has(String(c.id)));
+      if (dirtyCourses.length > 0) {
+        showStatusNotice(`Синхронизация (${dirtyCourses.length})...`, 10000);
+        try {
+          const refreshed = await fetchAllCourseGrades(state.origin, dirtyCourses);
+          const refreshedById = new Map(refreshed.map((c) => [String(c.id), c]));
+          const merged = existingCache.courses.map((c) => refreshedById.get(String(c.id)) || c);
+          const nextCache = await setGradesCache(state.origin, merged);
+          await clearDirtyCourses(state.origin, Array.from(dirtyIds));
+          state.courses = nextCache.courses;
+          state.updatedAt = nextCache.updatedAt;
+          showStatusNotice(`Обновлено после сдачи: ${dirtyCourses.length}`);
+          renderCourses();
+        } catch {
+          // Кэш уже показан — не мешаем пользователю
+        }
+      }
+    }
+    return;
+  }
+
+  // Защита от частых кликов по «Обновить» (кулдаун 60 сек, если нет dirty-курсов и не Shift+клик)
+  if (mode === 'smart' && existingCache && dirtyIds.size === 0) {
+    const elapsed = Date.now() - (existingCache.updatedAt || 0);
+    if (elapsed < GLOBAL_REFRESH_COOLDOWN_MS) {
+      const waitSec = Math.ceil((GLOBAL_REFRESH_COOLDOWN_MS - elapsed) / 1000);
+      state.courses = existingCache.courses;
+      state.updatedAt = existingCache.updatedAt;
+      showStatusNotice(`Данные свежие — повторите через ${waitSec} сек.`);
       renderCourses();
       return;
     }
   }
 
-  setLoading(true, 'Загружаем список предметов...', 10);
+  const useSmartDiff = mode !== 'full' && Boolean(existingCache && existingCache.courses?.length > 0);
+  setLoading(
+    true,
+    useSmartDiff ? 'Проверяем изменения (1 запрос)...' : 'Загружаем список предметов...',
+    10
+  );
 
   try {
     const courseList = await fetchCourseList(state.origin, state.activeTab);
@@ -751,10 +870,54 @@ async function loadGrades(forceRefresh = false) {
           },
           {
             label: 'Повторить',
-            onClick: () => loadGrades(true),
+            onClick: () => loadGrades('full'),
           },
         ],
       });
+      return;
+    }
+
+    if (useSmartDiff) {
+      const { toFetch, unchangedMap } = selectCoursesToRefresh(
+        courseList,
+        existingCache.courses,
+        dirtyIds
+      );
+
+      if (toFetch.length === 0) {
+        const touched = await touchGradesCacheTimestamp(state.origin);
+        await clearDirtyCourses(state.origin);
+        state.courses = touched ? touched.courses : existingCache.courses;
+        state.updatedAt = touched ? touched.updatedAt : Date.now();
+        setLoading(false);
+        showStatusNotice('Всё актуально (1 запрос)');
+        renderCourses();
+        return;
+      }
+
+      setLoading(true, `Обновляем изменившиеся предметы (0 из ${toFetch.length})...`, 20);
+      const updatedSlice = await fetchAllCourseGrades(
+        state.origin,
+        toFetch,
+        (done, total, courseName) => {
+          const pct = 20 + (done / total) * 80;
+          setLoading(true, `Обновляем (${done}/${total}): ${courseName}`, pct);
+        }
+      );
+
+      const updatedById = new Map(updatedSlice.map((c) => [String(c.id), c]));
+      const merged = courseList.map(
+        (c) => updatedById.get(String(c.id)) || unchangedMap.get(String(c.id)) || c
+      );
+
+      const cached = await setGradesCache(state.origin, merged);
+      await clearDirtyCourses(state.origin);
+      state.courses = cached.courses;
+      state.updatedAt = cached.updatedAt;
+
+      setLoading(false);
+      showStatusNotice(`Обновлено предметов: ${toFetch.length} из ${courseList.length}`);
+      renderCourses();
       return;
     }
 
@@ -770,6 +933,7 @@ async function loadGrades(forceRefresh = false) {
     );
 
     const cached = await setGradesCache(state.origin, coursesWithGrades);
+    await clearDirtyCourses(state.origin);
     state.courses = cached.courses;
     state.updatedAt = cached.updatedAt;
 
@@ -791,7 +955,7 @@ async function loadGrades(forceRefresh = false) {
           },
           {
             label: 'Я уже вошёл — обновить',
-            onClick: () => loadGrades(true),
+            onClick: () => loadGrades('smart'),
           },
         ],
       });
@@ -806,7 +970,7 @@ async function loadGrades(forceRefresh = false) {
         {
           label: 'Повторить',
           primary: true,
-          onClick: () => loadGrades(true),
+          onClick: () => loadGrades('smart'),
         },
         {
           label: 'Настройки сайта',
@@ -833,8 +997,11 @@ function bindEvents() {
     });
   }
 
-  els.refreshBtn.addEventListener('click', () => {
-    if (!state.isLoading) loadGrades(true);
+  els.refreshBtn.title = 'Проверить обновления (Shift+клик — загрузить всё заново)';
+  els.refreshBtn.addEventListener('click', (e) => {
+    if (!state.isLoading) {
+      loadGrades(e.shiftKey ? 'full' : 'smart');
+    }
   });
 
   els.settingsBtn.addEventListener('click', () => {
@@ -854,12 +1021,13 @@ function bindEvents() {
     els.settingsPanel.classList.add('hidden');
     await clearGradesCache();
     if (ok) {
+      await syncPassiveObserver(saved, true);
       if (state.darkTheme) {
         await syncSiteDarkTheme(saved, true);
       }
-      loadGrades(true);
+      loadGrades('full');
     } else {
-      loadGrades(false);
+      loadGrades('auto');
     }
   });
 
@@ -867,6 +1035,7 @@ function bindEvents() {
   if (revokeBtn) {
     revokeBtn.addEventListener('click', async () => {
       if (state.origin) {
+        await syncPassiveObserver(state.origin, false);
         await syncSiteDarkTheme(state.origin, false);
         await revokeOriginPermission(state.origin);
       }
@@ -876,7 +1045,7 @@ function bindEvents() {
       state.sectionsByCourse.clear();
       state.updatedAt = null;
       els.settingsPanel.classList.add('hidden');
-      loadGrades(false);
+      loadGrades('auto');
     });
   }
 
@@ -889,7 +1058,7 @@ function bindEvents() {
     state.sectionsByCourse.clear();
     state.updatedAt = null;
     els.cacheInfoText.textContent = 'Кэш очищен';
-    loadGrades(true);
+    loadGrades('full');
   });
 
   els.searchInput.addEventListener('input', (e) => {
@@ -940,11 +1109,14 @@ async function init() {
     state.origin = await getMoodleOrigin();
   }
 
-  if (state.origin && state.darkTheme) {
-    syncSiteDarkTheme(state.origin, true);
+  if (state.origin) {
+    syncPassiveObserver(state.origin, true);
+    if (state.darkTheme) {
+      syncSiteDarkTheme(state.origin, true);
+    }
   }
 
-  await loadGrades(false);
+  await loadGrades('auto');
 }
 
 init();

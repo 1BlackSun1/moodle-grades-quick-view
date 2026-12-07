@@ -132,7 +132,7 @@ async function extractCoursesFromTab(tabId, origin) {
 }
 
 /**
- * Получает список курсов пользователя
+ * Получает список курсов пользователя (сначала через лёгкий Overview report)
  */
 export async function fetchCourseList(origin, activeTab = null) {
   try {
@@ -178,10 +178,115 @@ async function fetchCourseAssignStatuses(origin, courseId) {
 }
 
 /**
- * Загружает подробные оценки и статусы сдачи для всех курсов с ограничением параллелизма
+ * Загружает подробные оценки и статусы сдачи для ОДНОГО курса (1-2 запроса).
+ * Не запрашивает /mod/assign/index.php, если все задания в курсе уже оценены.
+ */
+export async function fetchSingleCourseGrades(origin, course) {
+  try {
+    const { html } = await fetchHtml(course.gradesUrl);
+    const report = parseUserGradeReport(html, origin);
+
+    // Запрашиваем статусы отправки ТОЛЬКО если есть неоценённые задания типа assign
+    const hasUngradedAssigns = report.items.some(
+      (item) => item.modType === 'assign' && item.cmid && !item.isGraded
+    );
+    if (hasUngradedAssigns) {
+      const assignMap = await fetchCourseAssignStatuses(origin, course.id);
+      for (const item of report.items) {
+        if (item.modType === 'assign' && item.cmid && !item.isGraded && assignMap.has(item.cmid)) {
+          const info = assignMap.get(item.cmid);
+          item.submissionStatus = info.status;
+          item.submissionText = info.statusText;
+          item.dueDate = info.dueDate;
+        }
+      }
+    }
+
+    let submittedUngradedItems = 0;
+    let notSubmittedItems = 0;
+    for (const item of report.items) {
+      if (item.isGraded) continue;
+      if (item.submissionStatus === 'submitted') {
+        submittedUngradedItems++;
+      } else {
+        notSubmittedItems++;
+      }
+    }
+
+    return {
+      ...course,
+      ...report,
+      submittedUngradedItems,
+      notSubmittedItems,
+      lastFetchedAt: Date.now(),
+      error: null,
+    };
+  } catch (err) {
+    if (err instanceof MoodleAuthError) {
+      throw err;
+    }
+    return {
+      ...course,
+      items: [],
+      categories: [],
+      courseTotal: null,
+      totalItems: 0,
+      gradedItems: 0,
+      ungradedItems: 0,
+      submittedUngradedItems: 0,
+      notSubmittedItems: 0,
+      hasTable: false,
+      lastFetchedAt: Date.now(),
+      error: err.message || 'Ошибка загрузки оценок',
+    };
+  }
+}
+
+/**
+ * Определяет, какие курсы из свежего списка реально нужно перекачать (Smart Refresh).
+ * Сравнивает итоговую оценку (overviewGrade) с кэшем и учитывает dirtyCourses.
+ */
+export function selectCoursesToRefresh(freshCourses, cachedCourses, dirtyCourseIds = new Set()) {
+  if (!Array.isArray(cachedCourses) || cachedCourses.length === 0) {
+    return { toFetch: freshCourses, unchangedMap: new Map() };
+  }
+
+  const cachedById = new Map(cachedCourses.map((c) => [String(c.id), c]));
+  const toFetch = [];
+  const unchangedMap = new Map();
+
+  for (const fresh of freshCourses) {
+    const id = String(fresh.id);
+    const prev = cachedById.get(id);
+
+    if (!prev || prev.error || dirtyCourseIds.has(id)) {
+      toFetch.push(fresh);
+      continue;
+    }
+
+    const prevOverview = (prev.overviewGrade || '').trim();
+    const nextOverview = (fresh.overviewGrade || '').trim();
+    const overviewChanged = Boolean(nextOverview) && nextOverview !== prevOverview;
+
+    if (overviewChanged) {
+      toFetch.push(fresh);
+    } else {
+      unchangedMap.set(id, {
+        ...prev,
+        name: fresh.name || prev.name,
+        overviewGrade: fresh.overviewGrade ?? prev.overviewGrade,
+      });
+    }
+  }
+
+  return { toFetch, unchangedMap };
+}
+
+/**
+ * Загружает подробные оценки для списка курсов с бережным ограничением параллелизма (2 потока + пауза с джиттером)
  */
 export async function fetchAllCourseGrades(origin, courses, onProgress) {
-  const CONCURRENCY = 3;
+  const CONCURRENCY = 2;
   const results = new Array(courses.length);
   let nextIndex = 0;
   let completed = 0;
@@ -191,68 +296,16 @@ export async function fetchAllCourseGrades(origin, courses, onProgress) {
       const idx = nextIndex++;
       const course = courses[idx];
 
-      try {
-        const { html } = await fetchHtml(course.gradesUrl);
-        const report = parseUserGradeReport(html, origin);
-
-        // Если в курсе есть задания типа assign (особенно без оценки), подтягиваем статусы сдачи
-        const hasAssigns = report.items.some((item) => item.modType === 'assign' && item.cmid);
-        if (hasAssigns) {
-          const assignMap = await fetchCourseAssignStatuses(origin, course.id);
-          for (const item of report.items) {
-            if (item.modType === 'assign' && item.cmid && assignMap.has(item.cmid)) {
-              const info = assignMap.get(item.cmid);
-              item.submissionStatus = info.status;
-              item.submissionText = info.statusText;
-              item.dueDate = info.dueDate;
-            }
-          }
-        }
-
-        // Подсчитываем статусы среди неоценённых заданий
-        let submittedUngradedItems = 0;
-        let notSubmittedItems = 0;
-        for (const item of report.items) {
-          if (item.isGraded) continue;
-          if (item.submissionStatus === 'submitted') {
-            submittedUngradedItems++;
-          } else {
-            notSubmittedItems++;
-          }
-        }
-
-        results[idx] = {
-          ...course,
-          ...report,
-          submittedUngradedItems,
-          notSubmittedItems,
-          error: null,
-        };
-      } catch (err) {
-        if (err instanceof MoodleAuthError) {
-          throw err;
-        }
-        results[idx] = {
-          ...course,
-          items: [],
-          categories: [],
-          courseTotal: null,
-          totalItems: 0,
-          gradedItems: 0,
-          ungradedItems: 0,
-          submittedUngradedItems: 0,
-          notSubmittedItems: 0,
-          hasTable: false,
-          error: err.message || 'Ошибка загрузки оценок',
-        };
-      }
+      results[idx] = await fetchSingleCourseGrades(origin, course);
 
       completed++;
       if (onProgress) {
         onProgress(completed, courses.length, course.name);
       }
 
-      await new Promise((r) => setTimeout(r, 100));
+      // Бережная пауза 250-400 мс с небольшим случайным джиттером, чтобы не создавать пиков на сервере
+      const jitter = Math.floor(Math.random() * 150);
+      await new Promise((r) => setTimeout(r, 250 + jitter));
     }
   }
 
